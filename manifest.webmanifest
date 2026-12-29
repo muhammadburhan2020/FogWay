@@ -1,0 +1,10 @@
+{
+  "name": "Fogway",
+  "short_name": "Fogway",
+  "description": "On-device fog and night driving camera enhancer. Private, no backend, no uploads.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#080b10",
+  "theme_color": "#080b10"
+}

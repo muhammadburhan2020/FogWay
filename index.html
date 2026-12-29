@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080b10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Private on-device camera enhancer for fog and night driving. Works offline in your browser with no uploads." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+  <title>Fogway — Fog &amp; Night Vision</title>
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Full-bleed live canvas stage -->
+    <canvas id="glCanvas" class="stage-canvas" aria-label="Enhanced camera view"></canvas>
+    <video id="cameraVideo" class="hidden-media" playsinline muted autoplay></video>
+    <input id="photoInput" class="hidden-media" type="file" accept="image/*" />
+
+    <!-- Compare split divider overlay -->
+    <div id="compareOverlay" class="compare-overlay hidden" aria-hidden="true">
+      <div class="compare-label compare-label-left">RAW</div>
+      <div class="compare-label compare-label-right">ENHANCED</div>
+      <div
+        id="splitHandle"
+        class="split-handle"
+        role="slider"
+        tabindex="0"
+        aria-label="Compare split position"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="50"
+      >
+        <div class="split-line"></div>
+        <div class="split-knob">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 3 12 9 6"></polyline>
+            <polyline points="15 6 21 12 15 18"></polyline>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start / idle overlay -->
+    <section id="startScreen" class="start-screen">
+      <div class="start-card">
+        <div class="brand-badge">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <span>FOGWAY</span>
+        </div>
+
+        <h1 class="start-title">See clearer in fog &amp; at night</h1>
+        <p class="start-subtitle">
+          100% private in your browser. Everything runs locally on your phone with zero uploads.
+        </p>
+
+        <div id="contextWarning" class="notice-banner hidden" role="alert"></div>
+
+        <div class="start-actions">
+          <button id="startCameraBtn" class="btn btn-primary btn-lg" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>Start Rear Camera</span>
+          </button>
+
+          <div class="start-secondary-row">
+            <button id="startPhotoBtn" class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <span>Test with Photo</span>
+            </button>
+
+            <button id="startDemoBtn" class="btn btn-secondary" type="button">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+              <span>Try Fog Demo</span>
+            </button>
+          </div>
+        </div>
+
+        <p class="safety-note">
+          Mount your phone safely before driving. Never adjust controls while the vehicle is moving.
+        </p>
+      </div>
+    </section>
+
+    <!-- Brief toast notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Active HUD (tap canvas to hide/show) -->
+    <header id="topBar" class="hud top-bar hidden">
+      <div class="top-left">
+        <span id="sourceBadge" class="status-pill">
+          <span class="dot"></span>
+          <span id="sourceLabel">LIVE</span>
+        </span>
+        <span id="wakeBadge" class="status-pill status-pill-subtle hidden" title="Screen wake lock active">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          </svg>
+          <span>Awake</span>
+        </span>
+      </div>
+
+      <div class="top-actions">
+        <button id="switchSourceBtn" class="icon-btn" type="button" title="Test with a photo" aria-label="Test with a photo">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+        </button>
+
+        <button id="cameraToggleBtn" class="icon-btn hidden" type="button" title="Switch to live camera" aria-label="Switch to live camera">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
+
+        <button id="compareBtn" class="icon-btn" type="button" title="Toggle split compare" aria-label="Toggle split compare" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <line x1="12" y1="2" x2="12" y2="22"></line>
+          </svg>
+        </button>
+
+        <button id="fullscreenBtn" class="icon-btn" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen" aria-pressed="false">
+          <svg id="fullscreenIconEnter" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <svg id="fullscreenIconExit" class="hidden" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+
+        <button id="tuneToggleBtn" class="icon-btn" type="button" title="Enhancers" aria-label="Enhancers" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"></line>
+            <line x1="4" y1="10" x2="4" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12" y2="3"></line>
+            <line x1="20" y1="21" x2="20" y2="16"></line>
+            <line x1="20" y1="12" x2="20" y2="3"></line>
+            <line x1="1" y1="14" x2="7" y2="14"></line>
+            <line x1="9" y1="8" x2="15" y2="8"></line>
+            <line x1="17" y1="16" x2="23" y2="16"></line>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Right-side vertical Enhancers menu -->
+    <aside id="tunePanel" class="hud tune-panel hidden" aria-label="Enhancers menu">
+      <div class="tune-header">
+        <span class="tune-title">Enhancers</span>
+        <div class="tune-header-actions">
+          <button id="resetTuneBtn" class="btn-text" type="button">Reset preset</button>
+          <button id="closeTuneBtn" class="tune-close-btn" type="button" title="Close enhancers" aria-label="Close enhancers">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="tune-body">
+        <div class="tune-section">
+          <div class="tune-section-title">Haze &amp; Clarity</div>
+          <div class="slider-grid">
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Haze removal (Omega)</span>
+                <span id="val-hazeOmega" class="slider-val">0.42</span>
+              </div>
+              <input id="slider-hazeOmega" type="range" min="0" max="1" step="0.01" value="0.42" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Max contrast gain</span>
+                <span id="val-maxContrastGain" class="slider-val">3.5x</span>
+              </div>
+              <input id="slider-maxContrastGain" type="range" min="1" max="10" step="0.1" value="3.5" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Dehaze</span>
+                <span id="val-dehaze" class="slider-val">0</span>
+              </div>
+              <input id="slider-dehaze" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Flatten Brightness</span>
+                <span id="val-flattenBrightness" class="slider-val">0</span>
+              </div>
+              <input id="slider-flattenBrightness" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Sharpness</span>
+                <span id="val-sharpness" class="slider-val">0</span>
+              </div>
+              <input id="slider-sharpness" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+          </div>
+        </div>
+
+        <div class="tune-section">
+          <div class="tune-section-title">Tone &amp; Color</div>
+          <div class="slider-grid">
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Exposure</span>
+                <span id="val-exposure" class="slider-val">0.00 EV</span>
+              </div>
+              <input id="slider-exposure" type="range" min="-2" max="2" step="0.05" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Gamma</span>
+                <span id="val-gamma" class="slider-val">1.00</span>
+              </div>
+              <input id="slider-gamma" type="range" min="0.4" max="2.5" step="0.05" value="1" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Contrast</span>
+                <span id="val-contrast" class="slider-val">100%</span>
+              </div>
+              <input id="slider-contrast" type="range" min="60" max="220" step="1" value="100" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Brightness</span>
+                <span id="val-brightness" class="slider-val">100%</span>
+              </div>
+              <input id="slider-brightness" type="range" min="60" max="220" step="1" value="100" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Shadow Lift</span>
+                <span id="val-shadowLift" class="slider-val">0</span>
+              </div>
+              <input id="slider-shadowLift" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Saturation</span>
+                <span id="val-saturation" class="slider-val">100%</span>
+              </div>
+              <input id="slider-saturation" type="range" min="0" max="200" step="1" value="100" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Warmth</span>
+                <span id="val-warmth" class="slider-val">0</span>
+              </div>
+              <input id="slider-warmth" type="range" min="-50" max="50" step="1" value="0" />
+            </label>
+
+            <div class="toggle-item">
+              <div class="slider-meta">
+                <span>Monochrome</span>
+                <span id="val-monochrome" class="slider-val">Off (0)</span>
+              </div>
+              <div class="segmented-toggle" role="group" aria-label="Monochrome">
+                <button type="button" class="seg-btn active" data-toggle-key="monochrome" data-toggle-value="0">Off (0)</button>
+                <button type="button" class="seg-btn" data-toggle-key="monochrome" data-toggle-value="1">On (1)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tune-section">
+          <div class="tune-section-title">Denoise &amp; Detection</div>
+          <div class="slider-grid">
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Temporal denoise</span>
+                <span id="val-temporalDenoise" class="slider-val">0</span>
+              </div>
+              <input id="slider-temporalDenoise" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Spatial denoise</span>
+                <span id="val-spatialDenoise" class="slider-val">0</span>
+              </div>
+              <input id="slider-spatialDenoise" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+
+            <label class="slider-item">
+              <div class="slider-meta">
+                <span>Lane / Edge highlight</span>
+                <span id="val-laneEdgeHighlight" class="slider-val">0</span>
+              </div>
+              <input id="slider-laneEdgeHighlight" type="range" min="0" max="100" step="1" value="0" />
+            </label>
+          </div>
+        </div>
+
+        <div class="tune-section">
+          <div class="tune-section-title">Cartoon</div>
+          <div class="slider-grid">
+            <div class="toggle-item">
+              <div class="slider-meta">
+                <span>Cartoon mode</span>
+                <span id="val-cartoonMode" class="slider-val">Off (0)</span>
+              </div>
+              <div class="segmented-toggle" role="group" aria-label="Cartoon mode">
+                <button type="button" class="seg-btn active" data-toggle-key="cartoonMode" data-toggle-value="0">Off (0)</button>
+                <button type="button" class="seg-btn" data-toggle-key="cartoonMode" data-toggle-value="1">On (1)</button>
+              </div>
+            </div>
+
+            <div id="cartoonControlsGroup" class="cartoon-subcontrols is-dimmed">
+              <label class="slider-item">
+                <div class="slider-meta">
+                  <span>Cartoon tone levels</span>
+                  <span id="val-cartoonLevels" class="slider-val">6</span>
+                </div>
+                <input id="slider-cartoonLevels" type="range" min="1" max="10" step="1" value="6" />
+              </label>
+
+              <label class="slider-item">
+                <div class="slider-meta">
+                  <span>Cartoon outline strength</span>
+                  <span id="val-cartoonOutline" class="slider-val">85</span>
+                </div>
+                <input id="slider-cartoonOutline" type="range" min="0" max="100" step="1" value="85" />
+              </label>
+
+              <label class="slider-item">
+                <div class="slider-meta">
+                  <span>Cartoon smoothing</span>
+                  <span id="val-cartoonSmoothing" class="slider-val">45</span>
+                </div>
+                <input id="slider-cartoonSmoothing" type="range" min="0" max="100" step="1" value="45" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom control dock -->
+    <footer id="bottomDock" class="hud bottom-dock hidden">
+      <!-- Preset selector strip -->
+      <nav class="preset-bar" aria-label="Enhancement presets">
+        <button class="preset-chip" type="button" data-preset="lightFog">Light Fog</button>
+        <button class="preset-chip" type="button" data-preset="denseFog">Dense Fog</button>
+        <button class="preset-chip" type="button" data-preset="laneAssist">Lane Assist</button>
+        <button class="preset-chip" type="button" data-preset="nightBoost">Night Boost</button>
+        <button class="preset-chip" type="button" data-preset="cartoon">Cartoon</button>
+        <button class="preset-chip" type="button" data-preset="off">Off</button>
+      </nav>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
